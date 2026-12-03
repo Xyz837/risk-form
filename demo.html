@@ -163,6 +163,8 @@ var DEMO = true;
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var DRAFT = 'riskform_v2_draft' + (DEMO ? '_demo' : ''), ME = 'riskform_v2_me', STAFF = 'riskform_v2_staff';
   document.getElementById('demoBar').hidden = !DEMO;
+  // 全讀版（12/03 試玩）：專員產生 QR → 廠商看全部內容 → 滑到底才出現「我已閱讀」→ 打勾才出現公司、姓名、簽名。不選工作、不判工種、不問消防。改回舊試玩版：SIMPLE = false
+  var SIMPLE = DEMO;
   // 草稿只沿用同一條連結的：從 A 店專員連結填一半、再開 B 店連結，B 店重新開始（sid 也換新，免得被當成 A 店重送）
   var LINK = ['s', 'n', 'a', 'b'].map(function (k) { return new URLSearchParams(location.search).get(k) || ''; }).join('|');
   var draft = load(DRAFT) || {}, me = load(ME) || {};
@@ -174,7 +176,7 @@ var DEMO = true;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   var areaQ = -1, companyQ = -1, assessorQ = -1;
   // 「今天要做哪些工作」：選了才顯示對應的危害組，沒選的組送出時記「本次無此作業」
-  var JOBS = FORM.jobs || [], jobOf = {}, jobCard = null;
+  var JOBS = SIMPLE ? [] : (FORM.jobs || []), jobOf = {}, jobCard = null;
   JOBS.forEach(function (j) { j.qs.forEach(function (t) { (jobOf[t] = jobOf[t] || []).push(j.name); }); });
 
   FORM.questions.forEach(function (q, i) {
@@ -286,6 +288,7 @@ var DEMO = true;
   function answer(i) {
     var q = FORM.questions[i], c = cards[i];
     if (q.type === 'note') return null;
+    if (SIMPLE && readIdx.indexOf(i) >= 0) return readBox && readBox.checked ? ['已閱讀'] : [];
     if (jobHidden(i)) return [q.none];
     if (q.type === 'check') return [].slice.call(c.querySelectorAll('input:checked')).map(function (x) { return x.value; });
     if (q.type === 'radio') { var r = c.querySelector('input:checked'); return r ? r.value : ''; }
@@ -323,7 +326,7 @@ var DEMO = true;
   })();
 
   // ---- 卡片模式（目前只開在試玩頁）：條文型的組改成「看完按一顆」。勾選框還在（藏起來），所以送出內容、必填檢查、草稿都跟原本一樣
-  var CARD = DEMO, READ = CARD, ruleIdx = [], readCard = null, readBox = null, readSeen = false;
+  var CARD = DEMO && !SIMPLE, READ = CARD, readIdx = [], ruleIdx = [], readCard = null, readBox = null, readSeen = false;
   // 工種 → 先幫忙勾好的工作（對照為試作）
   var TRADES = [['水電', ['爬梯子', '水電']], ['冷氣冷凍', ['爬梯子', '冷氣', '噴燈']], ['裝潢木作', ['爬梯子', '切割', '使用釘槍']], ['油漆', ['爬梯子', '油漆']],
                 ['招牌', ['高空工作車', '水電', '戶外熱天']], ['鐵工電焊', ['電焊', '切割']], ['瓦斯', ['瓦斯管線']], ['拆除清運', ['拆除']], ['統包', []], ['保修', []], ['其他', []]];   // 保修：設備保修商，11/11 先設、預勾哪些工作待用戶確認
@@ -384,6 +387,16 @@ var DEMO = true;
     if (licSync) licSync();
   }
   var licSync = null;
+  // 白話標題（原本的分類名稱縮成小字放下面；條文本身不動）
+  var PLAIN = { 6: '進工地的基本規定', 8: '用 A 字梯（合梯）的時候', 9: '用靠梯、拉梯的時候', 10: '用有輪子的施工架的時候', 11: '搭施工架、鷹架的時候',
+    12: '用高空工作車的時候', 13: '站在 2 公尺以上高處的時候', 14: '旁邊有開口、邊緣會掉下去的地方', 15: '上屋頂的時候', 16: '用吊車吊東西的時候',
+    17: '動火的時候（噴燈、燒焊）', 18: '用高壓鋼瓶的時候（乙炔、氧氣、瓦斯…）', 19: '接冷氣銅管的時候', 20: '碰電的時候（接線、換插座、開關箱）', 21: '工地臨時用電',
+    22: '用電焊機的時候', 23: '切割的時候（砂輪機、圓盤鋸、木工鋸台）', 24: '用釘槍的時候', 25: '用油漆、溶劑的時候', 26: '接瓦斯管的時候',
+    27: '材料怎麼放', 28: '工地環境', 29: '大熱天在戶外做的時候', 30: '拆除的時候' };
+  function setTitle(c, main, sub) {
+    var qt = c.querySelector('.qt'); qt.firstChild.nodeValue = main;
+    qt.parentNode.insertBefore(el('div', 'osub', sub), qt.nextSibling);
+  }
   if (CARD) {
     FORM.questions.forEach(function (q, i) {
       if (q.type !== 'check' || /^(合格人員證照|消防法令)/.test(q.title)) return;
@@ -496,16 +509,6 @@ var DEMO = true;
       if (companyQ >= 0) cards[companyQ].hidden = true;   // 「工種+公司全名」由系統組好，不用廠商再打一次
       if (vin.value.trim()) sync(); else show();
     })();
-    // 白話標題（原本的分類名稱縮成小字放下面；條文本身不動）
-    var PLAIN = { 6: '進工地的基本規定', 8: '用 A 字梯（合梯）的時候', 9: '用靠梯、拉梯的時候', 10: '用有輪子的施工架的時候', 11: '搭施工架、鷹架的時候',
-      12: '用高空工作車的時候', 13: '站在 2 公尺以上高處的時候', 14: '旁邊有開口、邊緣會掉下去的地方', 15: '上屋頂的時候', 16: '用吊車吊東西的時候',
-      17: '動火的時候（噴燈、燒焊）', 18: '用高壓鋼瓶的時候（乙炔、氧氣、瓦斯…）', 19: '接冷氣銅管的時候', 20: '碰電的時候（接線、換插座、開關箱）', 21: '工地臨時用電',
-      22: '用電焊機的時候', 23: '切割的時候（砂輪機、圓盤鋸、木工鋸台）', 24: '用釘槍的時候', 25: '用油漆、溶劑的時候', 26: '接瓦斯管的時候',
-      27: '材料怎麼放', 28: '工地環境', 29: '大熱天在戶外做的時候', 30: '拆除的時候' };
-    function setTitle(c, main, sub) {
-      var qt = c.querySelector('.qt'); qt.firstChild.nodeValue = main;
-      qt.parentNode.insertBefore(el('div', 'osub', sub), qt.nextSibling);
-    }
     Object.keys(PLAIN).forEach(function (k) { if (FORM.questions[k] && FORM.questions[k].type === 'check') setTitle(cards[k], PLAIN[k], FORM.questions[k].title); });
     // 是／不是 題：選擇記在藏起來的欄位，草稿一起存
     function ynRow(c, before, name, text, hint, onpick) {
@@ -587,6 +590,50 @@ var DEMO = true;
     })();
   }
 
+  // ---- 全讀版：所有危害告知變成純閱讀條文，最後一個「我已閱讀」把關
+  if (SIMPLE) (function () {
+    PLAIN[7] = '證照'; PLAIN[32] = '消防';
+    FORM.questions.forEach(function (q, i) { if (q.type === 'check') readIdx.push(i); });
+    readIdx.forEach(function (i, k) {
+      var q = FORM.questions[i], c = cards[i], n = 0; c.classList.add('rule');
+      var st = c.querySelector('.star'); if (st) st.parentNode.removeChild(st);
+      if (PLAIN[i]) setTitle(c, PLAIN[i], q.title);
+      c.insertBefore(el('div', 'rno', '第 ' + (k + 1) + '／' + readIdx.length + ' 項'), c.firstChild);
+      [].forEach.call(c.querySelectorAll('.opt'), function (lb, j) { if (q.options[j] !== q.none) lb.insertBefore(el('span', 'num', (++n) + '.'), lb.firstChild); });
+      if (i > 0 && FORM.questions[i - 1].type === 'note') {   // 消防前面那段說明併進同一張
+        cards[i - 1].hidden = true;
+        c.insertBefore(el('div', 'ynq', FORM.questions[i - 1].title), c.querySelector('.opt'));
+      }
+    });
+    var tq = qi(function (q) { return q.title.indexOf('告知對象') === 0; }); if (tq >= 0) cards[tq].hidden = true;   // 只有一個選項、已自動勾
+    var oq = qi(function (q) { return q.type === 'para'; }); if (oq >= 0) cards[oq].hidden = true;
+    var cc = companyQ >= 0 ? cards[companyQ] : null;
+    if (cc) { cc.querySelector('.qt').firstChild.nodeValue = '你的公司名稱'; cc.insertBefore(el('div', 'tip', '例如：○○水電工程行'), cc.querySelector('input')); }
+    var last = cards[readIdx[readIdx.length - 1]];
+    var hint = el('div', 'morehint', '↓ 請繼續往下滑，滑到最底才能打勾 ↓');
+    readCard = el('div', 'card q readcard'); readCard.hidden = true;
+    var lb = el('label'); readBox = document.createElement('input'); readBox.type = 'checkbox'; readBox.name = 'readAll';
+    lb.appendChild(readBox); lb.appendChild(el('span', null, '我已閱讀以上全部內容，並會照做')); readCard.appendChild(lb);
+    readCard.appendChild(el('div', 'tip', '打勾之後，下面才會出現簽名')).style.margin = '10px 0 0';
+    var m = el('div', 'msg', '請先打勾'); m.hidden = true; readCard.appendChild(m);
+    box.insertBefore(hint, last.nextSibling); box.insertBefore(readCard, hint.nextSibling);
+    var sc = document.getElementById('sigCard'), sb = document.getElementById('send'), pb = document.getElementById('pbar');
+    function gate() {
+      var on = readBox.checked;
+      if (cc) cc.hidden = !on;
+      sc.hidden = sb.hidden = !on;
+      hint.hidden = readSeen; readCard.hidden = !readSeen;
+      pb.hidden = false;
+      pb.textContent = on ? '已確認，請往下填公司、姓名並簽名' : readSeen ? '看完了，請在最下面打勾' : '請往下滑，看完全部 ' + readIdx.length + ' 項，最後打勾簽名';
+      if (on) setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+    }
+    readBox.addEventListener('change', function () { mark(readCard, false); gate(); });
+    if (window.IntersectionObserver) new IntersectionObserver(function (es) {
+      if (!readSeen && es.some(function (x) { return x.isIntersecting; })) { readSeen = true; gate(); }
+    }, { threshold: 0.6 }).observe(hint); else readSeen = true;
+    gate();
+  })();
+
   // ---- 專員預填連結：?s=店號(&n=新店店名)&a=開工&b=完工&p=評估人員&d=評估日期 → 這幾題帶好並鎖住
   var qs = new URLSearchParams(location.search), prefill = null;
   function qi(test) { for (var i = 0; i < FORM.questions.length; i++) if (test(FORM.questions[i])) return i; return -1; }
@@ -640,7 +687,7 @@ var DEMO = true;
     dIn.value = d0.getFullYear() + '-' + z0(d0.getMonth() + 1) + '-' + z0(d0.getDate());
     row('評估日期', dIn);
     var fireSel = [];
-    if (DEMO) [['這家店超過 150 坪嗎？', '一般門市都沒有'], ['這次施工會動到灑水頭、偵煙器、消防管線嗎？', '']].forEach(function (t, k) {
+    if (DEMO && !SIMPLE) [['這家店超過 150 坪嗎？', '一般門市都沒有'], ['這次施工會動到灑水頭、偵煙器、消防管線嗎？', '']].forEach(function (t, k) {
       var w = el('div', 'yn'); w.appendChild(el('div', 'ynq', t[0])); if (t[1]) w.appendChild(el('div', 'tip', t[1]));
       var bs = el('div', 'ynb'), y = el('button', null, '是'), n = el('button', 'on', '不是'); y.type = n.type = 'button';
       fireSel[k] = 'n';
@@ -691,7 +738,7 @@ var DEMO = true;
   function updStmt() {
     var n = assessorQ >= 0 ? cards[assessorQ].querySelector('input').value.trim() : '';
     stmt.textContent = '本人已由統一超商評估人員 ' + (n || '○○○') + ' 告知上述危害因素及應採取之措施。'
-      + (CARD ? '以上 ' + ruleIdx.filter(function (k) { return !cards[k].hidden; }).length + ' 張注意事項我都看過，並會照做。' : '');
+      + (SIMPLE ? '以上內容我都看過，並會照做。' : CARD ? '以上 ' + ruleIdx.filter(function (k) { return !cards[k].hidden; }).length + ' 張注意事項我都看過，並會照做。' : '');
   }
   if (assessorQ >= 0) cards[assessorQ].querySelector('input').addEventListener('input', updStmt);
   updStmt();
@@ -742,12 +789,13 @@ var DEMO = true;
     if (jobCard) { var nj = !jobsPicked().length; mark(jobCard, nj); if (nj) missing++; }
     FORM.questions.forEach(function (q, i) {
       var v = answer(i); answers.push(v);
-      if (q.type === 'note' || jobHidden(i) || i === fireSkip) return;
+      if (q.type === 'note' || jobHidden(i) || i === fireSkip || (SIMPLE && readIdx.indexOf(i) >= 0)) return;
       var bad = q.required && (Array.isArray(v) ? v.length === 0 : !v);
       if (READ && readCard && ruleIdx.indexOf(i) >= 0) { if (bad) readMiss = true; return; }
       mark(cards[i], bad); if (bad) missing++;
     });
     if (vendorCheck) vendorCheck();
+    if (SIMPLE) { var nr = !readBox.checked; mark(readCard, nr); if (nr) missing++; }
     if (READ && readCard) { if (readMiss) { readSeen = true; prog(); missing++; } mark(readCard, readMiss); }
     var noName = !signer.value.trim();
     sigCard.classList.toggle('bad', (noName && !nameMoved) || !dirty);
