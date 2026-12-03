@@ -67,6 +67,11 @@
   .staff .qrt { font-size:19px; font-weight:bold; margin-bottom:8px; }
   .staff .qrs { font-size:15px; margin-top:6px; }
   .line { background:#06c755; }
+  .iss { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-top:10px; background:#fff; }
+  .isst { font-size:20px; font-weight:700; }
+  .isswait { color:#b45309; font-weight:700; margin-top:10px; }
+  .iss .qrs { color:var(--sub); }
+  .iss .again { margin-top:10px; }
   /* 卡片模式（試玩）：條文改成大字條列，一張按一顆 */
   .rule .opt { pointer-events:none; cursor:default; padding:8px 0; }
   .rule .opt input, .rule .opt.none { display:none; }
@@ -699,18 +704,9 @@ var DEMO = true;
     var gm = el('div', 'msg'); gm.hidden = true; sa.appendChild(gm);
     var gen = el('button', 'send', '產生 QR code'); gen.type = 'button'; sa.appendChild(gen);
     var out = el('div'); out.hidden = true; sa.appendChild(out);
-    gen.onclick = function () {
-      var name = sIn.value.trim();
-      if (!name || !ga.value || !gb.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、工期、評估人員、評估日期都要填'; gm.hidden = false; return; }
-      if (gb.value < ga.value) { gm.textContent = '結束日不能早於開始日'; gm.hidden = false; return; }
-      gm.hidden = true; save(STAFF, { name: pIn.value.trim() });
-      var u = new URLSearchParams();
-      if (pickedStore) u.set('s', pickedStore[0]); else u.set('n', name);
-      u.set('a', ga.value); u.set('b', gb.value); u.set('p', pIn.value.trim());
-      u.set('d', dIn.value);
-      if (fireSel.length) u.set('f', fireSel.join(''));
-      var link = location.origin + location.pathname + '?' + u.toString();
-      var msg = '【工地事前風險評估暨危害告知】' + (pickedStore ? pickedStore[1] + '門市' : name) + '，請施工前填寫並簽名：\n' + link;
+    // 顯示某張單的 QR code（剛產生的、或從「我發過的單」再叫出來）
+    function showOut(link, label, period) {
+      var msg = '【工地事前風險評估暨危害告知】' + label + '，請施工前填寫並簽名：\n' + link;
       out.innerHTML = ''; out.hidden = false;
       var ln = el('button', 'send line', '用 LINE 傳給廠商'); ln.type = 'button';
       ln.onclick = function () { location.href = 'https://line.me/R/share?text=' + encodeURIComponent(msg); };
@@ -723,7 +719,7 @@ var DEMO = true;
         for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) cx.fillRect(pad + c * sc, pad + r * sc, sc, sc);
         var qb = el('div', 'qr'); qb.appendChild(el('div', 'qrt', '請廠商用手機相機掃這個'));
         var im = document.createElement('img'); im.src = cv.toDataURL('image/png'); im.alt = '這家店專用連結的 QR code'; qb.appendChild(im);
-        qb.appendChild(el('div', 'qrs', (pickedStore ? pickedStore[1] + '門市' : name) + '｜' + ga.value + ' ~ ' + gb.value));
+        qb.appendChild(el('div', 'qrs', label + '｜' + period));
         qb.appendChild(el('div', 'qrs', '長按圖片可儲存'));
         out.appendChild(qb);
       } catch (e) {}
@@ -731,7 +727,48 @@ var DEMO = true;
       out.appendChild(ln);
       var tr = el('button', 'again', '我先看看廠商會看到什麼'); tr.type = 'button'; tr.onclick = function () { window.open(link, '_blank'); };
       out.appendChild(tr);
+    }
+    gen.onclick = function () {
+      var name = sIn.value.trim();
+      if (!name || !ga.value || !gb.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、工期、評估人員、評估日期都要填'; gm.hidden = false; return; }
+      if (gb.value < ga.value) { gm.textContent = '結束日不能早於開始日'; gm.hidden = false; return; }
+      gm.hidden = true; save(STAFF, { name: pIn.value.trim() });
+      var u = new URLSearchParams();
+      if (pickedStore) u.set('s', pickedStore[0]); else u.set('n', name);
+      u.set('a', ga.value); u.set('b', gb.value); u.set('p', pIn.value.trim());
+      u.set('d', dIn.value);
+      if (fireSel.length) u.set('f', fireSel.join(''));
+      var label = pickedStore ? pickedStore[1] + '門市' : name, period = ga.value + ' ~ ' + gb.value;
+      // 試玩：發單時記一筆、給單號（同一家店同工期再按一次＝同一張單）
+      var list = null, hit = null;
+      if (DEMO) {
+        list = load(ISSUED) || []; var key = label + '|' + period + '|' + pIn.value.trim();
+        hit = list.filter(function (x) { return x.key === key; })[0];
+        if (!hit) { hit = { id: '試' + dIn.value.slice(5).replace('-', '') + '-' + ('00' + (list.length + 1)).slice(-3), key: key, label: label, period: period }; list.push(hit); }
+        u.set('k', hit.id);
+      }
+      var link = location.origin + location.pathname + '?' + u.toString();
+      if (hit) { hit.link = link; save(ISSUED, list); renderList(); }
+      showOut(link, label, period);
     };
+    // 試玩：「我發過的單」——每張單已簽／還沒簽。試玩版記在這台裝置的瀏覽器裡，正式版要改記後端
+    var ISSUED = 'riskform_demo_issued', lw = el('div'); lw.style.marginTop = '26px'; sa.appendChild(lw);
+    function renderList() {
+      var list = load(ISSUED) || [], sg = load('riskform_demo_signed') || {}; lw.innerHTML = '';
+      if (!DEMO || !list.length) return;
+      lw.appendChild(el('div', 'qt', '我發過的單'));
+      lw.appendChild(el('div', 'tip', '試玩版：只記在這台裝置上，廠商要在同一台裝置簽完，這裡才會變「已簽」。正式版廠商用自己的手機簽，這裡也會更新。'));
+      list.slice().reverse().forEach(function (it) {
+        var c = el('div', 'iss'), s = sg[it.id] || [];
+        c.appendChild(el('div', 'isst', it.label)); c.appendChild(el('div', 'qrs', '單號 ' + it.id + '｜工期 ' + it.period));
+        if (s.length) s.forEach(function (x) { c.appendChild(el('div', 'okmsg', '✔ 已簽：' + x.company + '／' + x.signer + '／' + x.time)); });
+        else c.appendChild(el('div', 'isswait', '✗ 還沒簽'));
+        var bt = el('button', 'again', s.length ? '再給別家廠商掃' : '再顯示 QR code'); bt.type = 'button';
+        bt.onclick = function () { showOut(it.link, it.label, it.period); out.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+        c.appendChild(bt); lw.appendChild(c);
+      });
+    }
+    renderList(); window.addEventListener('storage', renderList); window.addEventListener('focus', renderList);
   }
 
   // 聲明句帶入評估人員
@@ -825,6 +862,8 @@ var DEMO = true;
     }
     if (DEMO) {
       var d = new Date(), z = function (n) { return ('0' + n).slice(-2); };
+      var kk = qs.get('k');   // 試玩：記到「我發過的單」
+      if (kk) { var sgd = load('riskform_demo_signed') || {}; (sgd[kk] = sgd[kk] || []).push({ company: answers[companyQ], signer: data.signer, time: z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) }); save('riskform_demo_signed', sgd); }
       setTimeout(function () { ok({ no: '試玩-001', time: d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) }); }, 600);
     } else if (window.google && google.script) {
       // 從 script.google.com 直接開
