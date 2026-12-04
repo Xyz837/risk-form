@@ -67,6 +67,12 @@
   .staff .qrt { font-size:19px; font-weight:bold; margin-bottom:8px; }
   .staff .qrs { font-size:15px; margin-top:6px; }
   .line { background:#06c755; }
+  .okmark { width:84px; height:84px; border-radius:50%; background:var(--green); color:#fff; font-size:54px; line-height:84px; margin:0 auto 12px; }
+  .doneinfo { font-size:21px; font-weight:700; margin:8px 0 4px; }
+  .nomore { background:#e8f3ee; color:var(--green); border-radius:6px; padding:12px; margin-top:14px; font-weight:700; font-size:20px; }
+  .already { border:2px solid #b45309; background:#fff7e6; }
+  .already .who { font-weight:700; padding:4px 0; }
+  .already .go { margin-top:8px; }
   .iss { border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin-top:10px; background:#fff; }
   .isst { font-size:20px; font-weight:700; }
   .isswait { color:#b45309; font-weight:700; margin-top:10px; }
@@ -143,9 +149,12 @@
   </div>
 
   <div class="card done" id="doneCard" hidden>
+    <div class="okmark">✔</div>
     <div class="big">已送出，謝謝！</div>
+    <div class="doneinfo" id="doneInfo"></div>
     <div class="no" id="doneNo"></div>
     <div id="doneTime"></div>
+    <div class="nomore">這次已經簽好了，不必再掃 QR code。</div>
     <img id="doneSig" alt="簽名">
     <button class="again" id="againBtn" type="button" onclick="location.href = location.pathname">再填下一家</button>
   </div>
@@ -165,6 +174,7 @@ var DEMO = /*DEMO*/false;
   // 私密瀏覽或被擋時存不了，表單照常能填
   function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  var SIGNED = 'riskform_v2_signed' + (DEMO ? '_demo' : '');
   var DRAFT = 'riskform_v2_draft' + (DEMO ? '_demo' : ''), ME = 'riskform_v2_me', STAFF = 'riskform_v2_staff';
   document.getElementById('demoBar').hidden = !DEMO;
   // 全讀版（12/03 試玩）：專員產生 QR → 廠商看全部內容 → 滑到底才出現「我已閱讀」→ 打勾才出現公司、姓名、簽名。不選工作、不判工種、不問消防。改回舊試玩版：SIMPLE = false
@@ -597,6 +607,15 @@ var DEMO = /*DEMO*/false;
   // ---- 全讀版：所有危害告知變成純閱讀條文，最後一個「我已閱讀」把關
   if (SIMPLE) (function () {
     document.getElementById('againBtn').hidden = true;   // 用戶 12/03：正式的不要有「再填下一家」
+    // 這支手機簽過同一張 QR code：表單照常（可能換人簽），最上面提醒；公司照帶、姓名清空，免得借手機的人忘了改名字
+    var prior = LINK !== '|||' ? ((load(SIGNED) || {})[LINK] || []) : [];
+    if (prior.length && !new URLSearchParams(location.search).get('staff')) {
+      var bn = el('div', 'card already'); bn.appendChild(el('div', 'qt', '這支手機已經簽過這張了'));
+      prior.forEach(function (x) { bn.appendChild(el('div', 'who', x.t + '　' + x.c + '／' + x.s + '（簽單編號 ' + x.no + '）')); });
+      bn.appendChild(el('div', 'go', '同一個人不用再簽，可以直接關掉。要換另一個人簽，請繼續往下看完再簽。'));
+      var fa = document.getElementById('formArea'); fa.insertBefore(bn, fa.firstChild);
+      signer.value = draft.signer || '';
+    }
     PLAIN[7] = '證照'; PLAIN[32] = '消防';
     FORM.questions.forEach(function (q, i) { if (q.type === 'check') readIdx.push(i); });
     readIdx.forEach(function (i, k) {
@@ -866,6 +885,11 @@ var DEMO = /*DEMO*/false;
       document.getElementById('doneNo').textContent = '簽單編號：' + r.no;
       document.getElementById('doneTime').textContent = '送出時間：' + r.time;
       document.getElementById('doneSig').src = sig;
+      var sqi = qi(function (q) { return q.type === 'store'; }), stx = sqi >= 0 ? cards[sqi].querySelector('input').value : '';
+      var cpn = companyQ >= 0 ? answers[companyQ] : '';
+      document.getElementById('doneInfo').textContent = [stx, cpn, data.signer].filter(function (x) { return x; }).join('｜');
+      // 記在這支手機：下次再開同一張 QR code，最上面提醒「已經簽過」
+      if (SIMPLE && LINK !== '|||') { var sgn = load(SIGNED) || {}; (sgn[LINK] = sgn[LINK] || []).push({ c: cpn, s: data.signer, t: r.time, no: r.no }); save(SIGNED, sgn); }
       window.scrollTo(0, 0);
     }
     function fail(e) {
