@@ -142,7 +142,7 @@
         <div class="hint" id="hint">請在此用手指簽名</div>
       </div>
       <div class="row"><button class="clear" id="clear" type="button">重簽</button></div>
-      <div class="msg" id="sigMsg" hidden>請先簽名</div>
+      <div class="msg" id="sigMsg" hidden>請簽名（只點一下不算，請寫出名字）</div>
     </div>
     <button class="send" id="send" type="button">送出</button>
     <div class="err" id="err"></div>
@@ -180,9 +180,10 @@ var DEMO = true;
   // 全讀版（12/03 試玩）：專員產生 QR → 廠商看全部內容 → 滑到底才出現「我已閱讀」→ 打勾才出現公司、姓名、簽名。不選工作、不判工種、不問消防。改回舊試玩版：SIMPLE = false
   var SIMPLE = true;   // 12/03 用戶看過試玩頁後裁示「就這樣做」→ 正式頁也用全讀版
   // 草稿只沿用同一條連結的：從 A 店專員連結填一半、再開 B 店連結，B 店重新開始（sid 也換新，免得被當成 A 店重送）
-  var LINK = ['s', 'n', 'a', 'b'].map(function (k) { return new URLSearchParams(location.search).get(k) || ''; }).join('|');
+  var LINK = ['s', 'n', 'a', 'b', 'p'].map(function (k) { return (new URLSearchParams(location.search).get(k) || '').trim(); }).join('|');
+  var NOLINK = '||||';
   var draft = load(DRAFT) || {}, me = load(ME) || {};
-  if ((draft.link || '|||') !== LINK) draft = { link: LINK };
+  if ((draft.link || NOLINK) !== LINK) draft = { link: LINK };
   if (!draft.sid) draft.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   draft.vals = draft.vals || {};
 
@@ -608,7 +609,7 @@ var DEMO = true;
   if (SIMPLE) (function () {
     document.getElementById('againBtn').hidden = true;   // 用戶 12/03：正式的不要有「再填下一家」
     // 這支手機簽過同一張 QR code：表單照常（可能換人簽），最上面提醒；公司照帶、姓名清空，免得借手機的人忘了改名字
-    var prior = LINK !== '|||' ? ((load(SIGNED) || {})[LINK] || []) : [];
+    var prior = LINK !== NOLINK ? ((load(SIGNED) || {})[LINK] || []) : [];
     if (prior.length && !new URLSearchParams(location.search).get('staff')) {
       var bn = el('div', 'card already'); bn.appendChild(el('div', 'qt', '這支手機已經簽過這張了'));
       prior.forEach(function (x) { bn.appendChild(el('div', 'who', x.t + '　' + x.c + '／' + x.s + '（簽單編號 ' + x.no + '）')); });
@@ -669,24 +670,31 @@ var DEMO = true;
     [].forEach.call(c.querySelectorAll('.tip, .qd'), function (x) { x.hidden = true; });
     [].forEach.call(c.querySelectorAll('.opt'), function (o) { if (!o.querySelector('input').checked) o.hidden = true; });   // 單選只留選中的那個
   }
-  if (qs.get('s') || qs.get('n')) {
+  function P(k) { return (qs.get(k) || '').trim(); }   // 只有空白的參數當成沒帶，免得欄位被鎖成空白、廠商改不了也送不出
+  if (P('s') || P('n')) {
     prefill = true;
-    var st = findStore(qs.get('s') || ''), sq = qi(function (q) { return q.type === 'store'; });
+    var st = findStore(P('s')), sq = qi(function (q) { return q.type === 'store'; });
     var rq = qi(function (q) { return q.type === 'range'; }), dq = qi(function (q) { return q.title.indexOf('評估日期') === 0; });
-    cards[sq].querySelector('input').value = st ? st[0] + ' ' + st[1] : (qs.get('n') || qs.get('s'));
+    cards[sq].querySelector('input').value = st ? st[0] + ' ' + st[1] : (P('n') || P('s'));
     lock(sq);
     // 區域以專員發單時選的為準（連結 r=）；舊連結沒帶 r 才用門市清單的區
-    var rv = qs.get('r') || (st ? st[2] : '');
+    var rv = P('r') || (st ? st[2] : ''), nlock = 1;
     if (areaQ >= 0 && FORM.questions[areaQ].options.indexOf(rv) >= 0) {
       [].forEach.call(cards[areaQ].querySelectorAll('input'), function (x) { x.checked = x.value === rv; });
-      lock(areaQ);
+      lock(areaQ); nlock++;
     }
-    if (qs.get('a') && qs.get('b')) {   // 日期不合法或起訖顛倒就不鎖，讓廠商自己改
-      var rr = cards[rq].querySelectorAll('input'); rr[0].value = qs.get('a'); rr[1].value = qs.get('b');
-      if (rr[0].value && rr[1].value && rr[0].value <= rr[1].value) lock(rq); else { rr[0].value = rr[1].value = ''; }
+    if (P('a') && P('b')) {   // 日期不合法或起訖顛倒就不鎖，讓廠商自己改
+      var rr = cards[rq].querySelectorAll('input'); rr[0].value = P('a'); rr[1].value = P('b');
+      if (rr[0].value && rr[1].value && rr[0].value <= rr[1].value) { lock(rq); nlock++; } else { rr[0].value = rr[1].value = ''; }
     }
-    if (qs.get('p') && assessorQ >= 0) { cards[assessorQ].querySelector('input').value = qs.get('p'); lock(assessorQ); }
-    if (qs.get('d') && dq >= 0) { var di = cards[dq].querySelector('input'); di.value = qs.get('d'); if (di.value) lock(dq); }
+    if (P('p') && assessorQ >= 0) { cards[assessorQ].querySelector('input').value = P('p'); lock(assessorQ); nlock++; }
+    if (P('d') && dq >= 0) { var di = cards[dq].querySelector('input'); di.value = P('d'); if (di.value) { lock(dq); nlock++; } }
+    // QR code 資料不完整（被改過或舊連結）：先講清楚，免得師傅滑完 26 項簽完名才被要求回頭補填
+    if (nlock < 5 && !qs.get('staff')) {
+      var wn = el('div', 'card already'); wn.appendChild(el('div', 'qt', '這張 QR code 的資料不完整'));
+      wn.appendChild(el('div', 'go', '請工程專員重新產生一張再掃。真的要用這張，下面沒有「專員已填」的幾題要先自己填。'));
+      var fa2 = document.getElementById('formArea'); fa2.insertBefore(wn, fa2.firstChild);
+    }
   }
   applyJobs();
 
@@ -699,7 +707,7 @@ var DEMO = true;
     sa.appendChild(el('div', 'qt', '專員發單'));
     sa.appendChild(el('div', 'tip', '先填工地、區域、工期、評估人員，產生 QR code 給廠商掃；這幾項廠商不用填'));
     function row(label, node) { var w = el('div'); w.style.marginTop = '12px'; w.appendChild(el('div', 'qt', label)); w.appendChild(node); sa.appendChild(w); return node; }
-    var sIn = document.createElement('input'); sIn.type = 'text'; sIn.autocomplete = 'off'; sIn.placeholder = '打店名或店號';
+    var sIn = document.createElement('input'); sIn.type = 'text'; sIn.autocomplete = 'off'; sIn.placeholder = '打店名或店號'; sIn.maxLength = 40;
     var sWrap = el('div'), sList = el('div', 'sugg'); sList.hidden = true; sWrap.appendChild(sIn); sWrap.appendChild(sList);
     row('工地名稱', sWrap);
     // 區域：專員發單時就定好，廠商不用填。從清單選門市會自動帶；新開店清單裡沒有，專員自己選
@@ -716,7 +724,7 @@ var DEMO = true;
     rg.appendChild(el('label', null, '開始日')); rg.appendChild(ga); rg.appendChild(el('label', null, '結束日')); rg.appendChild(gb);
     ga.addEventListener('change', function () { if (ga.value && (!gb.value || gb.value < ga.value)) gb.value = ga.value; gb.min = ga.value; });
     row('工期區間', rg);
-    var pIn = document.createElement('input'); pIn.type = 'text'; pIn.value = mine.name || '';
+    var pIn = document.createElement('input'); pIn.type = 'text'; pIn.value = mine.name || ''; pIn.maxLength = 20;
     row('評估人員（你的名字）', pIn);
     var dIn = document.createElement('input'); dIn.type = 'date';
     var d0 = new Date(), z0 = function (n) { return ('0' + n).slice(-2); };
@@ -741,6 +749,7 @@ var DEMO = true;
       var ln = el('button', 'send line', '用 LINE 傳給廠商'); ln.type = 'button';
       ln.onclick = function () { location.href = 'https://line.me/R/share?text=' + encodeURIComponent(msg); };
       // QR code：廠商在旁邊時直接掃；長按可存圖（qr.js 沒載到就不顯示，不影響連結）
+      var qrOk = false;
       if (window.qrcode) try {
         var q = window.qrcode(0, 'M'); q.addData(link); q.make();
         var n = q.getModuleCount(), sc = 8, pad = 4 * sc, cv = document.createElement('canvas');
@@ -751,8 +760,9 @@ var DEMO = true;
         var im = document.createElement('img'); im.src = cv.toDataURL('image/png'); im.alt = '這家店專用連結的 QR code'; qb.appendChild(im);
         qb.appendChild(el('div', 'qrs', label + '｜' + period));
         qb.appendChild(el('div', 'qrs', '長按圖片可儲存'));
-        out.appendChild(qb);
+        out.appendChild(qb); qrOk = true;
       } catch (e) {}
+      if (!qrOk) out.appendChild(el('div', 'msg', 'QR code 產生不出來（店名或評估人員太長，或網路沒把 QR 程式載下來）。請把字縮短再按一次，或先用下面的 LINE 傳連結。'));
       out.appendChild(el('div', 'tip', '廠商不在旁邊：'));
       out.appendChild(ln);
       var tr = el('button', 'again', '我先看看廠商會看到什麼'); tr.type = 'button'; tr.onclick = function () { window.open(link, '_blank'); };
@@ -760,6 +770,11 @@ var DEMO = true;
     }
     gen.onclick = function () {
       var name = sIn.value.trim();
+      // 手打的字跟清單某一家「完全一樣」（店號、店名、店名+門市、或「店號 店名」）而且只有一家：當成選了那家，免得同一家店一下用店號、一下用店名，簽單被拆成兩份
+      if (!pickedStore && STORES && name) {
+        var hit = STORES.stores.filter(function (x) { return name === x[0] || name === x[1] || name === x[1] + '門市' || name === x[0] + ' ' + x[1]; });
+        if (hit.length === 1) { pickedStore = hit[0]; sIn.value = hit[0][0] + ' ' + hit[0][1]; name = sIn.value; if (!aSel.value && AREAS.indexOf(hit[0][2]) >= 0) aSel.value = hit[0][2]; }
+      }
       if (!name || !aSel.value || !ga.value || !gb.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、區域、工期、評估人員、評估日期都要填'; gm.hidden = false; return; }
       if (gb.value < ga.value) { gm.textContent = '結束日不能早於開始日'; gm.hidden = false; return; }
       gm.hidden = true; save(STAFF, { name: pIn.value.trim(), area: aSel.value });
@@ -827,19 +842,41 @@ var DEMO = true;
   }
   // 簽到一半轉手機，畫布不重設（會清掉簽名），座標換算回原尺寸
   function pos(e) { var r = pad.getBoundingClientRect(); return { x: (e.clientX - r.left) * cssW / r.width, y: (e.clientY - r.top) * cssH / r.height }; }
-  pad.addEventListener('pointerdown', function (e) {
-    e.preventDefault(); pad.setPointerCapture(e.pointerId);
-    drawing = true; last = pos(e);
+  var strokeLen = 0, activeId = null, MINLEN = 40;   // 不小心點到一下不算簽名：筆畫累計要超過 40 像素
+  function startDraw(pt) {
+    drawing = true; last = pt;
     ctx.beginPath(); ctx.arc(last.x, last.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fill();
-    dirty = true; hint.hidden = true; sigMsg.hidden = true; if (signer.value.trim()) sigCard.classList.remove('bad');
-  });
-  pad.addEventListener('pointermove', function (e) {
-    if (!drawing) return; e.preventDefault();
-    var p = pos(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p;
-  });
-  ['pointerup', 'pointercancel'].forEach(function (t) { pad.addEventListener(t, function () { drawing = false; }); });
+    hint.hidden = true;
+  }
+  function moveDraw(pt) {
+    strokeLen += Math.sqrt((pt.x - last.x) * (pt.x - last.x) + (pt.y - last.y) * (pt.y - last.y));
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(pt.x, pt.y); ctx.stroke(); last = pt;
+    if (!dirty && strokeLen >= MINLEN) { dirty = true; sigMsg.hidden = true; if (signer.value.trim()) sigCard.classList.remove('bad'); }
+  }
+  if (window.PointerEvent) {
+    pad.addEventListener('pointerdown', function (e) {
+      if (activeId !== null) return;   // 第二根手指不理
+      e.preventDefault(); activeId = e.pointerId;
+      try { pad.setPointerCapture(e.pointerId); } catch (x) {}
+      startDraw(pos(e));
+    });
+    pad.addEventListener('pointermove', function (e) { if (!drawing || e.pointerId !== activeId) return; e.preventDefault(); moveDraw(pos(e)); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) {
+      pad.addEventListener(t, function (e) { if (e.pointerId === activeId) { drawing = false; activeId = null; } });
+    });
+  } else {
+    // 舊手機（沒有指標事件）：觸控與滑鼠各接一套
+    var tOpt = { passive: false };
+    pad.addEventListener('touchstart', function (e) { e.preventDefault(); if (e.touches.length === 1) startDraw(pos(e.touches[0])); }, tOpt);
+    pad.addEventListener('touchmove', function (e) { e.preventDefault(); if (drawing && e.touches.length) moveDraw(pos(e.touches[0])); }, tOpt);
+    pad.addEventListener('touchend', function () { drawing = false; });
+    pad.addEventListener('touchcancel', function () { drawing = false; });
+    pad.addEventListener('mousedown', function (e) { e.preventDefault(); startDraw(pos(e)); });
+    pad.addEventListener('mousemove', function (e) { if (drawing) moveDraw(pos(e)); });
+    document.addEventListener('mouseup', function () { drawing = false; });
+  }
   document.getElementById('clear').onclick = function () {
-    dirty = false; resize(); ctx.clearRect(0, 0, pad.width, pad.height); hint.hidden = false;
+    dirty = false; strokeLen = 0; drawing = false; activeId = null; resize(); ctx.clearRect(0, 0, pad.width, pad.height); hint.hidden = false;
   };
   window.addEventListener('resize', resize);
   resize();
@@ -889,7 +926,7 @@ var DEMO = true;
       var cpn = companyQ >= 0 ? answers[companyQ] : '';
       document.getElementById('doneInfo').textContent = [stx, cpn, data.signer].filter(function (x) { return x; }).join('｜');
       // 記在這支手機：下次再開同一張 QR code，最上面提醒「已經簽過」
-      if (SIMPLE && LINK !== '|||') { var sgn = load(SIGNED) || {}; (sgn[LINK] = sgn[LINK] || []).push({ c: cpn, s: data.signer, t: r.time, no: r.no }); save(SIGNED, sgn); }
+      if (SIMPLE && LINK !== NOLINK) { var sgn = load(SIGNED) || {}; (sgn[LINK] = sgn[LINK] || []).push({ c: cpn, s: data.signer, t: r.time, no: r.no }); save(SIGNED, sgn); }
       window.scrollTo(0, 0);
     }
     function fail(e) {
@@ -906,11 +943,13 @@ var DEMO = true;
       google.script.run.withSuccessHandler(ok).withFailureHandler(fail).submitForm(data);
     } else {
       // GitHub Pages：text/plain 不觸發 CORS 預檢；不帶 cookie，Google 帳號不會插手
-      fetch(EXEC_URL, { method: 'POST', body: JSON.stringify(data), credentials: 'omit', redirect: 'follow',
+      var ctrl = window.AbortController ? new AbortController() : null, over = false;
+      var tmr = setTimeout(function () { over = true; if (ctrl) ctrl.abort(); else fail('等太久了，請再按一次送出（不會重複送）'); }, 90000);
+      fetch(EXEC_URL, { method: 'POST', body: JSON.stringify(data), credentials: 'omit', redirect: 'follow', signal: ctrl ? ctrl.signal : undefined,
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
         .then(function (res) { return res.json(); })
-        .then(function (r) { if (r.ok) ok(r); else fail(r.error); })
-        .catch(function () { fail('網路不穩，請再按一次送出（不會重複送）'); });
+        .then(function (r) { clearTimeout(tmr); if (over && !ctrl) return; if (r.ok) ok(r); else fail(r.error); })
+        .catch(function () { clearTimeout(tmr); fail(over ? '等太久了，請再按一次送出（不會重複送）' : '網路不穩，請再按一次送出（不會重複送）'); });
     }
   };
 })();
