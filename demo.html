@@ -182,7 +182,7 @@ var DEMO = true;
   var DRAFT = 'riskform_v2_draft' + (DEMO ? '_demo' : ''), ME = 'riskform_v2_me', STAFF = 'riskform_v2_staff';
   document.getElementById('demoBar').hidden = !DEMO;
   // 全讀版（12/03 試玩）：專員產生 QR → 廠商看全部內容 → 滑到底才出現「我已閱讀」→ 打勾才出現公司、姓名、簽名。不選工作、不判工種、不問消防。改回舊試玩版：SIMPLE = false
-  var V5 = true;   // 12/07 第 5 版（用戶試玩後「可以喔很棒」→ 轉正式）：個資聲明第二個打勾、條文讀試算表（正式頁讀「條文」、試玩頁讀「條文_測試」）、QR code 圖片帶門市資訊可複製
+  var V5 = true;   // 12/07 第 5 版（用戶試玩後「可以喔很棒」→ 轉正式）：個資聲明第二個打勾、條文讀試算表（正式頁、試玩頁都讀「條文」分頁；12/07 拿掉「條文_測試」）、QR code 圖片帶門市資訊可複製
   var termVer = '';
   var SIMPLE = true;   // 12/03 用戶看過試玩頁後裁示「就這樣做」→ 正式頁也用全讀版
   // 草稿只沿用同一條連結的：從 A 店專員連結填一半、再開 B 店連結，B 店重新開始（sid 也換新，免得被當成 A 店重送）
@@ -677,7 +677,7 @@ var DEMO = true;
     gate();
     // 條文改讀試算表「條文_測試」分頁：拿到就把畫面上的 26 項換成試算表的內容；拿不到就維持原本寫在網頁裡的
     if (V5 && EXEC_URL && window.fetch && !new URLSearchParams(location.search).get('staff')) {
-      fetch(EXEC_URL, { method: 'POST', body: JSON.stringify({ action: 'terms', draft: DEMO }), credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+      fetch(EXEC_URL, { method: 'POST', body: JSON.stringify({ action: 'terms' }), credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
         .then(function (r) { return r.json(); })
         .then(function (t) {
           if (!t || !t.ok || !t.items || !t.items.length) return;
@@ -693,7 +693,7 @@ var DEMO = true;
           });
           termCount = t.items.length; termVer = t.ver || '';
           if (t.privacy && privSpan) privSpan.textContent = t.privacy;
-          var db = document.getElementById('demoBar'); db.appendChild(el('div', 'srcnote', '條文來源：試算表「' + (DEMO ? '條文_測試' : '條文') + '」分頁（版本 ' + t.ver + '，共 ' + t.items.length + ' 項）'));
+          var db = document.getElementById('demoBar'); db.appendChild(el('div', 'srcnote', '條文來源：試算表「條文」分頁（版本 ' + t.ver + '，共 ' + t.items.length + ' 項）'));
           gate();
         }).catch(function () {});
     }
