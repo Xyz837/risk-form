@@ -71,6 +71,8 @@
   .doneinfo { font-size:21px; font-weight:700; margin:8px 0 4px; }
   .nomore { background:#e8f3ee; color:var(--green); border-radius:6px; padding:12px; margin-top:14px; font-weight:700; font-size:20px; }
   .already { border:2px solid #b45309; background:#fff7e6; }
+  .notice6 { border:2px solid var(--green); background:#f6faf8; }
+  .notice6 .go { margin-top:6px; }
   .qrbtns { display:flex; gap:10px; margin-top:12px; }
   .qrbtns button { flex:1; background:var(--green); color:#fff; font-weight:700; }
   .qrbtns button.sec { background:#eee; color:#333; }
@@ -182,12 +184,16 @@ var DEMO = true;
   var DRAFT = 'riskform_v2_draft' + (DEMO ? '_demo' : ''), ME = 'riskform_v2_me', STAFF = 'riskform_v2_staff';
   document.getElementById('demoBar').hidden = !DEMO;
   // 全讀版（12/03 試玩）：專員產生 QR → 廠商看全部內容 → 滑到底才出現「我已閱讀」→ 打勾才出現公司、姓名、簽名。不選工作、不判工種、不問消防。改回舊試玩版：SIMPLE = false
+  var V6 = DEMO, GRACE = 3;   // 12/08 測試中（只開在試玩頁）：拿掉工期區間；評估日期＝現解／宣導日，廠商當天簽完，之後 GRACE 天內可補簽，再之後這張 QR code 關閉
+  function addDays(ds, n) { var p = ds.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n), z = function (x) { return ('0' + x).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+  function todayStr() { var d = new Date(), z = function (x) { return ('0' + x).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+  function md(ds) { var p = ds.split('-'); return (+p[1]) + '/' + (+p[2]); }
   var V5 = true;   // 12/07 第 5 版（用戶試玩後「可以喔很棒」→ 轉正式）：個資聲明第二個打勾、條文讀試算表（正式頁、試玩頁都讀「條文」分頁；12/07 拿掉「條文_測試」）、QR code 圖片帶門市資訊可複製
   var termVer = '';
   var SIMPLE = true;   // 12/03 用戶看過試玩頁後裁示「就這樣做」→ 正式頁也用全讀版
   // 草稿只沿用同一條連結的：從 A 店專員連結填一半、再開 B 店連結，B 店重新開始（sid 也換新，免得被當成 A 店重送）
-  var LINK = ['s', 'n', 'a', 'b', 'p'].map(function (k) { return (new URLSearchParams(location.search).get(k) || '').trim(); }).join('|');
-  var NOLINK = '||||';
+  var LINK = ['s', 'n', 'a', 'b', 'p', 'd'].map(function (k) { return (new URLSearchParams(location.search).get(k) || '').trim(); }).join('|');
+  var NOLINK = '|||||';
   var draft = load(DRAFT) || {}, me = load(ME) || {};
   if ((draft.link || NOLINK) !== LINK) draft = { link: LINK };
   if (!draft.sid) draft.sid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -723,14 +729,35 @@ var DEMO = true;
       [].forEach.call(cards[areaQ].querySelectorAll('input'), function (x) { x.checked = x.value === rv; });
       lock(areaQ); nlock++;
     }
-    if (P('a') && P('b')) {   // 日期不合法或起訖顛倒就不鎖，讓廠商自己改
+    if (!V6 && P('a') && P('b')) {   // 日期不合法或起訖顛倒就不鎖，讓廠商自己改
       var rr = cards[rq].querySelectorAll('input'); rr[0].value = P('a'); rr[1].value = P('b');
       if (rr[0].value && rr[1].value && rr[0].value <= rr[1].value) { lock(rq); nlock++; } else { rr[0].value = rr[1].value = ''; }
     }
     if (P('p') && assessorQ >= 0) { cards[assessorQ].querySelector('input').value = P('p'); lock(assessorQ); nlock++; }
     if (P('d') && dq >= 0) { var di = cards[dq].querySelector('input'); di.value = P('d'); if (di.value) { lock(dq); nlock++; } }
     // QR code 資料不完整（被改過或舊連結）：先講清楚，免得師傅滑完 26 項簽完名才被要求回頭補填
-    if (nlock < 5 && !qs.get('staff')) {
+    // 第 6 版：沒有工期區間；評估日期（現解／宣導日）＋緩衝天數之後，這張 QR code 關閉
+    var closed = false;
+    if (V6) {
+      if (rq >= 0) { cards[rq].hidden = true; mark(cards[rq], false); }
+      var dd = P('d');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dd) && dq >= 0 && cards[dq].querySelector('input').value === dd && !qs.get('staff')) {
+        var endD = addDays(dd, GRACE), td = todayStr(), fa6 = document.getElementById('formArea');
+        if (td > endD) {
+          closed = true; fa6.hidden = true;
+          var cl = el('div', 'card already'); cl.appendChild(el('div', 'qt', '這張 QR code 已經關閉'));
+          cl.appendChild(el('div', 'go', '評估日期是 ' + md(dd) + '，簽名期限到 ' + md(endD) + ' 為止，現在已經不能簽了。'));
+          cl.appendChild(el('div', 'go', '請聯絡工程專員' + (P('p') ? ' ' + P('p') : '') + '，重新發一張。'));
+          fa6.parentNode.insertBefore(cl, fa6);
+        } else {
+          var nt = el('div', 'card ' + (td > dd ? 'already' : 'notice6'));
+          nt.appendChild(el('div', 'qt', td > dd ? '已經超過評估日期（' + md(dd) + '），請現在就簽' : '請在 ' + md(dd) + '（評估日期）當天簽完'));
+          nt.appendChild(el('div', 'go', '最晚到 ' + md(endD) + '，之後這張 QR code 會關閉、不能再簽。'));
+          fa6.insertBefore(nt, fa6.firstChild);
+        }
+      }
+    }
+    if (nlock < (V6 ? 4 : 5) && !qs.get('staff') && !closed) {
       var wn = el('div', 'card already'); wn.appendChild(el('div', 'qt', '這張 QR code 的資料不完整'));
       wn.appendChild(el('div', 'go', '請工程專員重新產生一張再掃。真的要用這張，下面沒有「專員已填」的幾題要先自己填。'));
       var fa2 = document.getElementById('formArea'); fa2.insertBefore(wn, fa2.firstChild);
@@ -745,7 +772,7 @@ var DEMO = true;
     var sa = document.getElementById('staffArea'), mine = load(STAFF) || {}, pickedStore = null;
     sa.hidden = false;
     sa.appendChild(el('div', 'qt', '專員發單'));
-    sa.appendChild(el('div', 'tip', '先填工地、區域、工期、評估人員，產生 QR code 給廠商掃；這幾項廠商不用填'));
+    sa.appendChild(el('div', 'tip', V6 ? '先填工地、區域、評估人員、評估日期，產生 QR code 給廠商掃；這幾項廠商不用填' : '先填工地、區域、工期、評估人員，產生 QR code 給廠商掃；這幾項廠商不用填'));
     function row(label, node) { var w = el('div'); w.style.marginTop = '12px'; w.appendChild(el('div', 'qt', label)); w.appendChild(node); sa.appendChild(w); return node; }
     var sIn = document.createElement('input'); sIn.type = 'text'; sIn.autocomplete = 'off'; sIn.placeholder = '打店名或店號'; sIn.maxLength = 40;
     var sWrap = el('div'), sList = el('div', 'sugg'); sList.hidden = true; sWrap.appendChild(sIn); sWrap.appendChild(sList);
@@ -763,13 +790,18 @@ var DEMO = true;
     ga.type = gb.type = 'date';
     rg.appendChild(el('label', null, '開始日')); rg.appendChild(ga); rg.appendChild(el('label', null, '結束日')); rg.appendChild(gb);
     ga.addEventListener('change', function () { if (ga.value && (!gb.value || gb.value < ga.value)) gb.value = ga.value; gb.min = ga.value; });
-    row('工期區間', rg);
+    var rgRow = row('工期區間', rg); if (V6) rgRow.parentNode.hidden = true;
     var pIn = document.createElement('input'); pIn.type = 'text'; pIn.value = mine.name || ''; pIn.maxLength = 20;
     row('評估人員（你的名字）', pIn);
     var dIn = document.createElement('input'); dIn.type = 'date';
     var d0 = new Date(), z0 = function (n) { return ('0' + n).slice(-2); };
     dIn.value = d0.getFullYear() + '-' + z0(d0.getMonth() + 1) + '-' + z0(d0.getDate());
-    row('評估日期', dIn);
+    if (V6) {
+      var dWrap = el('div'), dTip = el('div', 'tip'); dWrap.appendChild(el('div', 'tip', '填現解（統一宣導）那一天。廠商要在這天簽完；之後 ' + GRACE + ' 天內還能補簽，再之後這張 QR code 會關閉。')); dWrap.appendChild(dIn); dWrap.appendChild(dTip);
+      var updTip = function () { dTip.textContent = dIn.value ? '→ 這張 QR code 可以簽到 ' + md(addDays(dIn.value, GRACE)) + ' 為止' : ''; dTip.style.margin = '6px 0 0'; dTip.style.color = '#007350'; dTip.style.fontWeight = '700'; };
+      dIn.addEventListener('change', updTip); dIn.addEventListener('input', updTip); updTip();
+      row('評估日期（現解／宣導日）', dWrap);
+    } else row('評估日期', dIn);
     var fireSel = [];
     if (DEMO && !SIMPLE) [['這家店超過 150 坪嗎？', '一般門市都沒有'], ['這次施工會動到灑水頭、偵煙器、消防管線嗎？', '']].forEach(function (t, k) {
       var w = el('div', 'yn'); w.appendChild(el('div', 'ynq', t[0])); if (t[1]) w.appendChild(el('div', 'tip', t[1]));
@@ -800,7 +832,8 @@ var DEMO = true;
         if (V5) {
           // 一張圖裡就有門市、工期、評估人員，貼到信件或 LINE 都看得出是哪個工地
           var up = new URLSearchParams(link.split('?')[1] || ''), W = 900, big = document.createElement('canvas');
-          var rowsT = [['門市', label], ['區域', up.get('r') || ''], ['工期', period], ['評估人員', up.get('p') || '']].filter(function (x) { return x[1]; });
+          var rowsT = (V6 ? [['門市', label], ['區域', up.get('r') || ''], ['評估日期', (up.get('d') || '').replace(/-/g, '/')], ['評估人員', up.get('p') || ''], ['簽名期限', up.get('d') ? addDays(up.get('d'), GRACE).replace(/-/g, '/') + ' 止' : '']]
+            : [['門市', label], ['區域', up.get('r') || ''], ['工期', period], ['評估人員', up.get('p') || '']]).filter(function (x) { return x[1]; });
           var FONT = '-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif', QS = 560, top = 150 + rowsT.length * 62 + 20;
           big.width = W; big.height = top + QS + 120;
           var g = big.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, big.height);
@@ -847,16 +880,22 @@ var DEMO = true;
         var hit = STORES.stores.filter(function (x) { return name === x[0] || name === x[1] || name === x[1] + '門市' || name === x[0] + ' ' + x[1]; });
         if (hit.length === 1) { pickedStore = hit[0]; sIn.value = hit[0][0] + ' ' + hit[0][1]; name = sIn.value; if (!aSel.value && AREAS.indexOf(hit[0][2]) >= 0) aSel.value = hit[0][2]; }
       }
-      if (!name || !aSel.value || !ga.value || !gb.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、區域、工期、評估人員、評估日期都要填'; gm.hidden = false; return; }
-      if (gb.value < ga.value) { gm.textContent = '結束日不能早於開始日'; gm.hidden = false; return; }
+      if (V6) {
+        if (!name || !aSel.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、區域、評估人員、評估日期都要填'; gm.hidden = false; return; }
+        if (addDays(dIn.value, GRACE) < todayStr()) { gm.textContent = '這個評估日期已經超過 ' + GRACE + ' 天，產生出來的 QR code 一打開就是關閉的。請改填這次宣導的日期'; gm.hidden = false; return; }
+      } else {
+        if (!name || !aSel.value || !ga.value || !gb.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、區域、工期、評估人員、評估日期都要填'; gm.hidden = false; return; }
+        if (gb.value < ga.value) { gm.textContent = '結束日不能早於開始日'; gm.hidden = false; return; }
+      }
       gm.hidden = true; save(STAFF, { name: pIn.value.trim(), area: aSel.value });
       var u = new URLSearchParams();
       if (pickedStore) u.set('s', pickedStore[0]); else u.set('n', name);
       u.set('r', aSel.value);
-      u.set('a', ga.value); u.set('b', gb.value); u.set('p', pIn.value.trim());
+      if (!V6) { u.set('a', ga.value); u.set('b', gb.value); }
+      u.set('p', pIn.value.trim());
       u.set('d', dIn.value);
       if (fireSel.length) u.set('f', fireSel.join(''));
-      var label = pickedStore ? pickedStore[1] + '門市' : name, period = ga.value + ' ~ ' + gb.value;
+      var label = pickedStore ? pickedStore[1] + '門市' : name, period = V6 ? dIn.value : ga.value + ' ~ ' + gb.value;
       // 試玩：發單時記一筆、給單號（同一家店同工期再按一次＝同一張單）
       var list = null, hit = null;
       if (DEMO) {
@@ -878,7 +917,7 @@ var DEMO = true;
       lw.appendChild(el('div', 'tip', '試玩版：只記在這台裝置上，廠商要在同一台裝置簽完，這裡才會變「已簽」。正式版廠商用自己的手機簽，這裡也會更新。'));
       list.slice().reverse().forEach(function (it) {
         var c = el('div', 'iss'), s = sg[it.id] || [];
-        c.appendChild(el('div', 'isst', it.label)); c.appendChild(el('div', 'qrs', '單號 ' + it.id + '｜工期 ' + it.period));
+        c.appendChild(el('div', 'isst', it.label)); c.appendChild(el('div', 'qrs', '單號 ' + it.id + '｜' + (V6 ? '評估日期 ' : '工期 ') + it.period));
         if (s.length) s.forEach(function (x) { c.appendChild(el('div', 'okmsg', '✔ 已簽：' + x.company + '／' + x.signer + '／' + x.time)); });
         else c.appendChild(el('div', 'isswait', '✗ 還沒簽'));
         var bt = el('button', 'again', s.length ? '再給別家廠商掃' : '再顯示 QR code'); bt.type = 'button';
@@ -967,7 +1006,7 @@ var DEMO = true;
     if (jobCard) { var nj = !jobsPicked().length; mark(jobCard, nj); if (nj) missing++; }
     FORM.questions.forEach(function (q, i) {
       var v = answer(i); answers.push(v);
-      if (q.type === 'note' || jobHidden(i) || i === fireSkip || (SIMPLE && readIdx.indexOf(i) >= 0)) return;
+      if (q.type === 'note' || jobHidden(i) || i === fireSkip || (SIMPLE && readIdx.indexOf(i) >= 0) || (V6 && q.type === 'range')) return;
       var bad = q.required && (Array.isArray(v) ? v.length === 0 : !v);
       if (READ && readCard && ruleIdx.indexOf(i) >= 0) { if (bad) readMiss = true; return; }
       mark(cards[i], bad); if (bad) missing++;
