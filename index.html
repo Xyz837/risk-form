@@ -797,9 +797,9 @@ var DEMO = /*DEMO*/false;
     var d0 = new Date(), z0 = function (n) { return ('0' + n).slice(-2); };
     dIn.value = d0.getFullYear() + '-' + z0(d0.getMonth() + 1) + '-' + z0(d0.getDate());
     if (V6) {
-      var dWrap = el('div'), dTip = el('div', 'tip'); dWrap.appendChild(el('div', 'tip', '填現解（統一宣導）那一天。廠商要在這天簽完；之後 ' + GRACE + ' 天內還能補簽，再之後這張 QR code 會關閉。')); dWrap.appendChild(dIn); dWrap.appendChild(dTip);
+      var dWrap = el('div'), dTip = el('div', 'tip'); dWrap.appendChild(el('div', 'tip', '填現解（統一宣導）那一天，只能填今天或之後。廠商要在這天簽完；之後 ' + GRACE + ' 天內還能補簽，再之後這張 QR code 會關閉。')); dWrap.appendChild(dIn); dWrap.appendChild(dTip);
       var updTip = function () { dTip.textContent = dIn.value ? '→ 這張 QR code 可以簽到 ' + md(addDays(dIn.value, GRACE)) + ' 為止' : ''; dTip.style.margin = '6px 0 0'; dTip.style.color = '#007350'; dTip.style.fontWeight = '700'; };
-      dIn.addEventListener('change', updTip); dIn.addEventListener('input', updTip); updTip();
+      dIn.min = todayStr(); dIn.addEventListener('change', updTip); dIn.addEventListener('input', updTip); updTip();
       row('評估日期（現解／宣導日）', dWrap);
     } else row('評估日期', dIn);
     var fireSel = [];
@@ -882,7 +882,7 @@ var DEMO = /*DEMO*/false;
       }
       if (V6) {
         if (!name || !aSel.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、區域、評估人員、評估日期都要填'; gm.hidden = false; return; }
-        if (addDays(dIn.value, GRACE) < todayStr()) { gm.textContent = '這個評估日期已經超過 ' + GRACE + ' 天，產生出來的 QR code 一打開就是關閉的。請改填這次宣導的日期'; gm.hidden = false; return; }
+        if (dIn.value < todayStr()) { gm.textContent = '評估日期不能填過去的日期，請填今天或之後（現解／宣導那一天）'; gm.hidden = false; return; }   // 12/08 用戶裁示：完全不能往回填
       } else {
         if (!name || !aSel.value || !ga.value || !gb.value || !pIn.value.trim() || !dIn.value) { gm.textContent = '工地、區域、工期、評估人員、評估日期都要填'; gm.hidden = false; return; }
         if (gb.value < ga.value) { gm.textContent = '結束日不能早於開始日'; gm.hidden = false; return; }
