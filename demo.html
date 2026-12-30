@@ -910,13 +910,12 @@ var DEMO = /*DEMO*/false;
       showOut(link, label, period);
       if (V7) register({ action: 'issue', site: pickedStore ? pickedStore[0] + ' ' + pickedStore[1] : name, area: aSel.value, assessor: pIn.value.trim(), date: dIn.value });
     };
-    // 登記發單：不擋 QR code；登記不到就講清楚，讓專員再按一次
-    function register(d) {
-      var m = el('div', 'tip', '登記提醒信中…'); m.id = 'regMsg'; m.style.fontWeight = '700'; m.style.margin = '14px 0'; out.insertBefore(m, out.firstChild);
-      function no() { m.textContent = '⚠ 提醒信沒有登記到（網路不穩）。QR code 可以照用；請再按一次「產生 QR code」'; m.style.color = '#d93025'; }
-      fetch(EXEC_URL, { method: 'POST', body: JSON.stringify(d), credentials: 'omit', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
-        .then(function (r) { return r.json(); })
-        .then(function (r) { if (!r.ok) return no(); m.textContent = '✔ 已登記，簽名截止前會寄提醒信給' + d.area; m.style.color = '#007350'; }).catch(no);
+    // 登記發單：背景送出，畫面不顯示任何字（12/30 用戶裁示「不要加」）；失敗自動重試 3 次，仍失敗由後端在第一家簽名時補登記
+    function register(d, n) {
+      n = n || 0;
+      function again() { if (n < 3) setTimeout(function () { register(d, n + 1); }, [2000, 8000, 20000][n]); }
+      fetch(EXEC_URL, { method: 'POST', body: JSON.stringify(d), credentials: 'omit', redirect: 'follow', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+        .then(function (r) { return r.json(); }).then(function (r) { if (!r.ok && /忙線/.test(r.error || '')) again(); }).catch(again);
     }
     // 試玩：「我發過的單」——每張單已簽／還沒簽。試玩版記在這台裝置的瀏覽器裡，正式版要改記後端
     var ISSUED = 'riskform_demo_issued', lw = el('div'); lw.style.marginTop = '26px'; sa.appendChild(lw);
