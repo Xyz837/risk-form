@@ -181,9 +181,10 @@ var DEMO = /*DEMO*/false;
   function load(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var SIGNED = 'riskform_v2_signed' + (DEMO ? '_demo' : '');
-  var DRAFT = 'riskform_v2_draft' + (DEMO ? '_demo' : ''), ME = 'riskform_v2_me', STAFF = 'riskform_v2_staff';
+  var DRAFT = 'riskform_v2_draft' + (DEMO ? '_demo' : ''), ME = 'riskform_v2_me', STAFF = 'riskform_v2_staff', PEND = 'riskform_v2_pend';
   document.getElementById('demoBar').hidden = !DEMO;
   // 全讀版（12/03 試玩）：專員產生 QR → 廠商看全部內容 → 滑到底才出現「我已閱讀」→ 打勾才出現公司、姓名、簽名。不選工作、不判工種、不問消防。改回舊試玩版：SIMPLE = false
+  var V7 = /*V7*/true;   // 12/30 第 7 版：產生 QR code 時向後端登記一筆，截止前自動寄提醒信給該區
   var V6 = true, GRACE = 3;   // 12/08 第 6 版（用戶試玩後「ＯＫ上正式」）：拿掉工期區間；評估日期＝現解／宣導日，廠商當天簽完，之後 GRACE 天內可補簽，再之後這張 QR code 關閉
   function addDays(ds, n) { var p = ds.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n), z = function (x) { return ('0' + x).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
   function todayStr() { var d = new Date(), z = function (x) { return ('0' + x).slice(-2); }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
@@ -907,7 +908,22 @@ var DEMO = /*DEMO*/false;
       var link = location.origin + location.pathname + '?' + u.toString();
       if (hit) { hit.link = link; save(ISSUED, list); renderList(); }
       showOut(link, label, period);
+      if (V7) register({ action: 'issue', site: pickedStore ? pickedStore[0] + ' ' + pickedStore[1] : name, area: aSel.value, assessor: pIn.value.trim(), date: dIn.value });
     };
+    // 登記發單：背景送出，畫面不顯示任何字（12/30 用戶裁示「不要加」）；失敗自動重試 3 次，再不行記在這台裝置，下次開專員頁補送；都沒送到時由後端在第一家簽名時補登記
+    var LASTREG = {};
+    function pend(d, add) {
+      var k = JSON.stringify(d), l = (load(PEND) || []).filter(function (x) { return JSON.stringify(x) !== k; });
+      if (add) l.push(d); save(PEND, l.slice(-20));
+    }
+    function register(d, n) {
+      n = n || 0; var lk = [d.site, d.assessor, d.date].join('|'); if (!n) { pend(d, true); LASTREG[lk] = d; }
+      if (LASTREG[lk] !== d) { pend(d, false); return; }   // 同一張後來又重按過（例如改區域），舊的就不要再補送
+      function again() { if (n < 3) setTimeout(function () { register(d, n + 1); }, [2000, 8000, 20000][n]); }
+      fetch(EXEC_URL, { method: 'POST', body: JSON.stringify(d), credentials: 'omit', redirect: 'follow', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+        .then(function (r) { return r.json(); }).then(function (r) { if (r.ok || /沒填|不對|過去|太遠/.test(r.error || '')) pend(d, false); else again(); }).catch(again);
+    }
+    if (V7) (load(PEND) || []).forEach(function (d) { if (d && d.date >= todayStr()) register(d); else pend(d, false); });
     // 試玩：「我發過的單」——每張單已簽／還沒簽。試玩版記在這台裝置的瀏覽器裡，正式版要改記後端
     var ISSUED = 'riskform_demo_issued', lw = el('div'); lw.style.marginTop = '26px'; sa.appendChild(lw);
     function renderList() {
